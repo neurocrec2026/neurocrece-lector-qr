@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lector QR - NeuroCrece</title>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+  <style>
+    *{box-sizing:border-box}
+    body{font-family:Arial,sans-serif;background:#f3f7fb;color:#18324b;margin:0;padding:20px}
+    main{max-width:520px;margin:0 auto;background:#fff;padding:22px;border-radius:18px;box-shadow:0 4px 18px #0001}
+    h1{color:#174a70;text-align:center;font-size:25px;margin:4px 0 8px}
+    p{text-align:center;line-height:1.45}
+    video{width:100%;background:#111;border-radius:12px;min-height:220px;max-height:55vh;object-fit:cover}
+    button{width:100%;padding:14px;border:0;border-radius:10px;background:#1683a8;color:white;font-size:17px;font-weight:bold;margin-top:12px}
+    button.secondary{background:#526779}
+    #status{font-weight:bold;color:#31566f}
+    #result{font-size:24px;font-weight:bold;color:#087b4b;overflow-wrap:anywhere}
+  </style>
+</head>
+<body>
+<main>
+  <h1>NeuroCrece</h1>
+  <p>Lector de códigos QR para asistencia</p>
+  <video id="video" playsinline muted></video>
+  <button id="start" type="button">ACTIVAR CÁMARA</button>
+  <button id="stop" class="secondary" type="button">DETENER CÁMARA</button>
+  <p id="status">Pulsa «Activar cámara» y permite el acceso.</p>
+  <p id="result"></p>
+</main>
+<canvas id="canvas" hidden></canvas>
+<script>
+(() => {
+  const video = document.getElementById('video');
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const status = document.getElementById('status');
+  const result = document.getElementById('result');
+  let stream = null;
+  let active = false;
+  let lastCode = '';
+
+  async function startCamera() {
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('Este navegador no permite abrir la cámara. Abre esta página en Chrome.');
+      }
+      stopCamera();
+      status.textContent = 'Solicitando permiso para usar la cámara...';
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false
+      });
+      video.srcObject = stream;
+      await video.play();
+      active = true;
+      lastCode = '';
+      result.textContent = '';
+      status.textContent = 'Cámara activa. Acerca el código QR al recuadro.';
+      requestAnimationFrame(scanFrame);
+    } catch (err) {
+      status.textContent = 'No se pudo abrir la cámara: ' + (err.name || 'Error') + ' - ' + (err.message || '');
+    }
+  }
+
+  function scanFrame() {
+    if (!active || video.readyState !== video.HAVE_ENOUGH_DATA) {
+      if (active) requestAnimationFrame(scanFrame);
+      return;
+    }
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const code = jsQR(image.data, image.width, image.height, { inversionAttempts: 'attemptBoth' });
+    if (code && code.data && code.data !== lastCode) {
+      lastCode = code.data.trim();
+      result.textContent = 'Código leído: ' + lastCode;
+      status.textContent = 'Código detectado. Enviándolo a NeuroCrece...';
+      stopCamera();
+      if (window.opener && !window.opener.closed) {
+        window.opener.postMessage({ type: 'NEUROCRECE_QR', qr: lastCode }, '*');
+        status.textContent = 'Código enviado. Puedes volver a la ventana de NeuroCrece.';
+      } else {
+        status.textContent = 'No se encontró la ventana de NeuroCrece. Copia el código y búscalo manualmente.';
+      }
+      return;
+    }
+    requestAnimationFrame(scanFrame);
+  }
+
+  function stopCamera() {
+    active = false;
+    if (stream) {
+      stream.getTracks().forEach(track => track.stop());
+      stream = null;
+    }
+    video.srcObject = null;
+  }
+
+  document.getElementById('start').addEventListener('click', startCamera);
+  document.getElementById('stop').addEventListener('click', () => {
+    stopCamera();
+    status.textContent = 'Cámara detenida.';
+  });
+  window.addEventListener('beforeunload', stopCamera);
+})();
+</script>
+</body>
+</html>
