@@ -78,12 +78,11 @@
       result.textContent = 'Código leído: ' + lastCode;
       status.textContent = 'Código detectado. Enviándolo a NeuroCrece...';
       stopCamera();
-      if (window.opener && !window.opener.closed) {
-        window.opener.postMessage({ type: 'NEUROCRECE_QR', qr: lastCode }, '*');
-        status.textContent = 'Código enviado. Puedes volver a la ventana de NeuroCrece.';
-      } else {
-        status.textContent = 'No se encontró la ventana de NeuroCrece. Copia el código y búscalo manualmente.';
-      }
+      const appUrl = 'https://script.google.com/macros/s/AKfycbwrGlq42DCXzw5JTufK4M6I2RLDnf9z3tqUhZc7wrd_vrfVRGt0mmfQXiyYTFvSrFpg/exec';
+
+status.textContent = 'Código leído. Abriendo NeuroCrece...';
+
+window.location.href = appUrl + '?qr=' + encodeURIComponent(lastCode);
       return;
     }
     requestAnimationFrame(scanFrame);
